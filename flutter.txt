@@ -1,0 +1,316 @@
+import 'package:flutter/material.dart';
+
+导入material包，该包是Flutter的核心UI库，提供了丰富的组件和工具来构建应用界面。
+包含：Scaffold、AppBar、ListView、Container、FloatingActionButton等常用组件。
+package表示来自第三方库或其他文件的导入，import 'package:xxx/xxx.dart'表示从包中导入，import 'xxx.dart'表示从当前目录或相对路径导入。
+shared_preferences是根据在pubspec.yaml文件中添加的依赖自动下载的，而material是Flutter框架自带的。
+
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+导入 SharedPreferences 包，用于在 Flutter 应用中存储简单的键值对数据。
+这些数据除非卸载不会消失。
+这个包已经在 pubspec.yaml 文件中添加了依赖。
+class SharedPreferences 是一个单例类，提供了一个 getInstance() 方法来获取实例（需要异步处理，async标记）。
+通过这个实例，我们可以使用 setString、getString、remove 等方法来操作存储的数据。
+
+
+static Future<bool> saveComponentList(List<CompModel> list) async{}
+
+保存组件列表到本地
+async表示包含存储、联网等耗时操作，返回一个 Future 对象，调用者可以使用 await 来等待操作完成。
+一般代码顺序执行，一个执行完才执行下一行。但是加了await的代码不会阻塞后面，后面继续，这一行慢慢执行。
+这种耗时操作必须异步处理，否则一个操作很慢会卡死后面全部。
+Future<###> 表示这个异步函数最终会返回一个###类型的变量，即在### 函数名 的###外面套了一层Future。Future< void >表示这个函数没有返回值。
+
+
+
+flutter页面由组件Widget组成
+组件class Widget是一个抽象类，一般的组件继承之
+
+组件分为无状态组件StatelessWidget和有状态组件StatefulWidget两种（即两个子类，也是抽象类）。
+无状态组件：组件的属性在创建后不会改变，适用于静态内容展示，如文本、图标等。它们的build方法只会在组件第一次构建时调用一次。
+有状态组件：组件的属性可以在运行时改变，适用于需要动态更新界面的内容，如表单输入、动画等。它们的build方法会在组件状态改变时被调用，以更新界面显示。
+
+
+flutter提供了一系列无状态组件和有状态组件，如Text、Icon、Container、ListView、Container（无状态组件类，继承了StatelessWidget ）；
+以及Scaffold、AppBar、FloatingActionButton（有状态组件类，继承了StatefulWidget）等。
+
+用户也可以自定义组件。自定义组件时，需要继承StatelessWidget或StatefulWidget，并重写其中的方法。
+StatelessWidget类包含一个抽象方法Widget build(BuildContext context)，返回Widget。
+StatefulWidget类则麻烦一些，包含一个抽象方法State<页面名> createState()，返回页面对应的State类的对象。State对象由自定义类继承State<页面名>实现，其中包含一个build方法来构建界面。
+
+无状态组件的类继承 StatelessWidget，并重写 build 方法来构建界面。
+有状态组件的类继承 StatefulWidget，并重写 createState 方法的返回类来创建一个 State 对象，重写State 对象中包含 build 方法来构建界面。
+
+flutter页面的组件都是由类的实例构成，比如一个大组件中：
+class HomePage extends StatelessWidget {
+const HomePage({super.key}); 构造方法
+@override
+Widget build(BuildContext context) {
+ return Scaffold(
+   body: Column(
+     children: [
+       组件1(), 组件1的构造方法创建一个实例
+       组件2(), 组件2的构造方法创建一个实例
+     ],
+   ),
+ );
+}
+}
+组件1,2都是以实例形式出现。
+而这个页面大组件HomePage本身，在main.dart中也是以实例形式出现的，比如：
+home: HomePage()，HomePage()是HomePage类的构造方法，创建了一个HomePage组件实例作为主页。
+
+值得注意的是，flutter自带了一套机制，在创建实例之后，
+如果是基础组件（如Text、Container等），会直接渲染到界面上；
+如果是自定义组件（如HomePage、组件1、组件2等），会调用它们的build方法来构建界面，并用它的返回值代替实例本身。
+这就是为什么要重写build方法的原因，因为实际逻辑是写在build方法中的，而不是在构造方法中。
+
+组件接受参数
+组件(
+ 参数1: 值1,
+ 参数2: 值2,
+ 参数3: 值3,
+)
+值是以类的实例形式的或者者是一个函数的返回值。
+比如：
+GestureDetector(
+ onTap: () {},      事件
+ child: Text(""),   组件
+)
+事件和组件都可以作为参数值
+
+一个页面就是一个组件，通常是一个StatefulWidget，因为页面需要根据用户的操作动态更新界面。
+一个flutter项目的入口在main.dart文件中，main函数调用runApp方法来启动应用，并传入一个根组件（通常是一个StatefulWidget）。根组件的build方法构建整个应用的界面结构。
+例如：
+void main() => runApp(materialApp(home: HomePage()));
+void runApp(Widget app)是Flutter框架提供的一个函数，用于启动应用并将给定的Widget作为根组件进行渲染。
+MaterialApp是Flutter提供的一个预定义StatefulWidget组件，提供了许多常用的功能和样式，如主题、路由等。home参数指定了应用的主页组件，这里HomePage()是我们自定义的，用于包裹主页内容的大组件名。
+
+在工程上通常将materialApp拆分出来，作为一个自定义组件类的返回值，比如：
+class MyApp extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: HomePage(),
+    );
+  }
+}
+void main() => runApp(MyApp());
+
+一个页面可以有多个组件，但是flutter规定根节点只能有一个，因此必须用一个大的组件包裹。
+比如：
+Widget build(BuildContext context) {
+return Scaffold(
+  body: Column(
+    children: [
+      组件1(), 组件1的构造方法创建一个实例
+      组件2(), 组件2的构造方法创建一个实例
+    ],
+  ),
+);
+}
+
+组件1和组件2需要用大组件包裹。这里用了Scaffold。其中，body属性是Scaffold的一个参数，表示页面的主体内容。
+Column是一个布局组件，表示垂直排列子组件。children属性是Column的一个参数，表示子组件列表，可以包含多个组件实例。
+
+
+若组件为自带的组件，则直接使用即可，如Text("Hello, World!",color: Colors.black)；若组件为自定义组件，则需要先定义组件类，再在页面中使用。
+比如：
+class 组件1 extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      组件内容
+    );
+  }
+}
+
+flutter并不强制要求使用class的实例化来创建组件，也可以直接用函数返回：
+比如：
+Widget build(BuildContext context) {
+return Container(
+   组件内容
+);
+}
+这里返回值是Container，本身就是一个实例，但是没有写到自定义类的build方法中作为返回值。
+但通常为了代码结构清晰和可维护性，建议将界面构建逻辑放在build方法中。
+
+在这个代码中，EditPage是一个有状态组件，因为它需要根据用户的操作动态更新界面。
+
+
+State类必须要重写build方法，此外可选重写initState方法来进行页面初始化操作，重写dispose方法来进行页面销毁时的清理操作。
+Widget build(BuildContext context)
+void initState()
+void dispose()
+此外setState方法已经定义不必重写，直接调用：
+setState(() {
+   这里面写：修改数据的代码
+});
+
+ Dart中数据容器============================================================================================
+ Dart List 数组常用方法
+ List list = [];
+ list.add(元素);                           在数组末尾添加1个元素
+ list.insert(0, 元素);                      在指定索引位置插入元素
+ list.addAll(数组);                        把另一个数组全部加进来
+ list.remove(元素);                        删除第一个匹配的元素
+ list.removeAt(索引);                      根据索引删除元素
+ list.removeLast();                        删除最后一个元素
+ list.clear();                             清空数组所有内容
+ list.elementAt(索引);                     根据索引获取元素（同 list[索引]）
+ list.indexOf(元素);                       查找元素，返回第一个匹配的索引
+ list.contains(元素);                      判断数组是否包含某个元素，返回true/false
+ list.map((元素) => 转换结果);              把每个元素转换成别的内容（如组件）
+ list.where((元素) => 条件);                过滤数组，只留下满足条件的元素
+ list.forEach((元素) => 操作);              遍历数组每个元素，执行操作
+ list.asMap();                             将List转为Map，key为索引，value为元素
+ list.sublist(起始索引);                    截取从起始索引到最后的子数组
+ list.sublist(起始索引, 结束索引);           截取指定范围的子数组
+ list.sort();                              对数组进行排序
+ list.join(",");                           用分隔符把数组拼接成1个字符串
+ list.length;                              获取数组的元素个数（长度）
+ list.isEmpty;                             判断数组是否为空
+ list.isNotEmpty;                          判断数组是否不为空
+
+ Map 常用方法（键值对）
+ map['key'] = value;                     添加/修改一个键值对
+ map.addAll({'a':1, 'b':2});             批量添加键值对
+ map.remove('key');                      根据key删除一项
+ map.clear();                            清空map
+ map.containsKey('key');                 是否包含某个key
+ map.containsValue(123);                 是否包含某个value
+ map.keys;                               获取所有key
+ map.values;                             获取所有value
+ map.entries;                            获取所有键值对（用于遍历）
+ map.forEach((k,v) => print('$k:$v'));   遍历key和value
+ map.isEmpty;                            是否为空
+ map.length;                             键值对数量
+
+ Set 常用方法（无重复元素）
+ set.add(1);                             添加元素（重复会自动忽略）
+ set.addAll([1,2,3]);                    批量添加
+ set.remove(2);                          删除指定元素
+ set.clear();                            清空
+ set.contains(3);                        是否包含元素
+ set.forEach((e) => print(e));           遍历
+ set.length;                             元素数量
+ set.isEmpty;                            是否为空
+ set.difference(otherSet);               差集
+ set.intersection(otherSet);             交集
+ set.union(otherSet);                    并集
+
+ Dart中组件============================================================================================
+ 组件常用属性
+ 列表
+ ListView({
+   padding: const EdgeInsets.all(8),                      上下左右都留8像素空白
+   padding: const EdgeInsets.only(left: 10),              仅左边留10像素空白
+   padding: const EdgeInsets.only(top:5, bottom:5),       仅上下各留5像素空白
+   padding: const EdgeInsets.symmetric(vertical: 6),       垂直方向（上下）对称留6像素
+   padding: const EdgeInsets.symmetric(horizontal: 12),   水平方向（左右）对称留12像素
+   scrollDirection: Axis.vertical,                        滚动方向：垂直上下（默认）
+   scrollDirection: Axis.horizontal,                      滚动方向：水平左右
+   shrinkWrap: false,                                     false：占满高度；true：自适应内容高度
+   physics: AlwaysScrollableScrollPhysics(),              总是允许滚动
+   physics: NeverScrollableScrollPhysics(),               禁止滚动
+   physics: BouncingScrollPhysics(),                     iOS弹性滚动效果
+   reverse: false,                                        false：正常顺序；true：倒序显示
+   children: [],                                         子组件列表（必须手动填写所有组件）
+ });
+
+ 如果只渲染需要加载的列表，那就用ListView.builder，参数如下：
+ ListView.builder({
+   itemCount: 数组名.length,                       列表项数量，必填，可直接填 数组名.length：“数组实际长度”
+   itemBuilder: (context, index) {                         构建每一项，index是当前序号
+     return 要显示的列表项组件;                             必须返回一个Widget
+   },
+ });
+ ListView 会自己循环调用这个方法很多次，直到 itemCount 数量够了为止。
+ 如果数组里放的是n个组件Widget，那么直接return 数组名[index] 就行。
+ 如果数组里放的是n条数据，那么就需要在itemBuilder里根据这些数据来构建组件Widget了，比如：return Text(数组名[index])，或者return Container(child: Text(数组名[index]))等。
+
+ Stack({
+   alignment: Alignment.center,                  子组件默认对齐方式：居中
+   alignment: Alignment.topLeft,                 子组件默认对齐方式：左上
+   alignment: Alignment.bottomRight,             子组件默认对齐方式：右下
+   fit: StackFit.loose,                          子组件大小：包裹自身（默认）
+   fit: StackFit.expand,                         子组件大小：撑满父组件
+   clipBehavior: Clip.hardEdge,                  超出部分裁剪（默认）
+   clipBehavior: Clip.none,                      超出部分不裁剪
+   children: [],                                 子组件列表（可叠放）
+ });
+
+ Positioned   Stack中带定位组件，所谓距离左边、下边是Positioned组件左边缘/下边缘相对于父组件stack的边缘。
+ ({
+   left: 10,                                    距离左边10像素
+   top: 20,                                     距离顶部20像素
+   right: 10,                                   距离右边10像素
+   bottom: 20,                                  距离底部20像素
+   width: 100,                                  强制宽度
+   height: 50,                                  强制高度
+   child: Text(""),                              子组件
+ });
+ 注意：规定了height就不能同时规定top和bottom，否则会冲突报错。
+
+ Container   容器
+ ({
+   width: 100,                                  宽度
+   height: 50,                                  高度
+   margin: EdgeInsets.all(8),                   外部留白（离别的组件）
+   padding: EdgeInsets.all(8),                   内部留白（子组件距离边）
+   color: Colors.red,                           背景色
+   alignment: Alignment.center,                 子组件居中
+   child: Text(""),                              子组件
+ });
+
+Icon:flutter内置组件图标库。
+ Icons.home        小房子
+ Icons.settings    设置
+ Icons.info        信息
+ Icons.logout      退出登录
+ Icons.person      人物
+ Icons.menu        菜单
+
+Drawer：侧边栏抽屉
+
+ListTile   列表项组件，常用于Drawer中的菜单项
+ (
+   title: Text("菜单项"),                       标题文本
+   leading: Icon(Icons.home),                 前置图标
+   trailing: Icon(Icons.arrow_forward),       后置图标
+   contentPadding: EdgeInsets.zero,           内边距（默认有左右16像素）
+   onTap: () {},                             点击事件回调
+ )
+
+GestureDetector组件用于检测用户的手势操作，如点击、拖动等。
+GestureDetector包含事件：onTap、onDoubleTap、onLongPress、onHorizontalDragStart、onHorizontalDragUpdate、onHorizontalDragEnd等。
+ GestureDetector       监听器，监听子组件的以下事件并执行回调函数
+ (
+   onTap: () {},          点击（手指按下并抬起）
+   onLongPress: () {},    长按（手指按住不放）
+   onDoubleTap: () {},    双击（快速点两次）
+   onPanUpdate: (e) {},   拖动（手指按住移动）
+   onHorizontalDragStart: (e) {},      水平拖动开始（左右）
+   onHorizontalDragUpdate: (e) {},     水平拖动中（左右）
+   onHorizontalDragEnd: (e) {},        水平拖动结束（左右）
+   onVerticalDragStart: (e) {},        垂直拖动开始（上下）
+   onVerticalDragUpdate: (e) {},       垂直拖动中（上下）
+   onVerticalDragEnd: (e) {},          垂直拖动结束（上下）
+   onScaleUpdate: (e) {},             缩放/双指捏合
+   child: Container(),    子组件（被监听的内容）
+ );
+在GestureDetector中已经预先声明了这些函数，这里只需要给出定义，flutter就会自己调用
+这被称为回调函数————不是由自己主动调用，而是给调用方调用
+其中，含有参数e的事件回调函数会接收一个事件对象，包含了事件的详细信息，如位置、时间等。
+flutter在调用的时候会自动传入参数内容，因此你只需要在定义函数的时候定义一个参数e（可以自定义名字）来接收参数内容。
+如果没有定义这个参数，并不会报错，只是flutter调用这个函数的时候给的参数内容函数没收到。
+
+e是自定义的参数名，也可以detail，flutter调用这个函数的时候会传入一个参数，因此定义的时候需要一个参数来接收这个参数内容。
+这一参数包含了事件的详细信息，如位置、时间等，由onHorizontalDragStar自带
+details.localPosition    相对当前组件的坐标 → 你正在用
+details.globalPosition   相对整个屏幕的坐标
+details.sourceTimeStamp  事件触发时间
+details.primaryVelocity   水平拖动的速度（正数向右，负数向左）

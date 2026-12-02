@@ -1,292 +1,440 @@
 import 'package:flutter/material.dart';
-import '../models/component_model.dart';
-import '../utils/storage_util.dart';
-import '../widgets/color_setting.dart';
-import '../widgets/draggable_resizable_widget.dart';
-import '../widgets_edit/appbar_edit_page.dart';
-import '../widgets_edit/component_edit_page.dart';
+import 'package:flutter/foundation.dart';
+import '../core/app_model.dart';
+import '../core/app_controller.dart';
+import '../core/diary_example.dart';
+import '../utils/gesture_sequence.dart';
+import '../runtime/app_canvas.dart';
+import '../editor/node_editor.dart';
+import '../editor/pages_screen.dart';
+import '../editor/layers_screen.dart';
+import '../editor/data_tools.dart';
 
-
-
-// 主页类
 class EditPage extends StatefulWidget {
-  const EditPage({super.key});
-
+  final AppController? controller;
+  const EditPage({super.key, this.controller});
   @override
   State<EditPage> createState() => _EditPageState();
 }
 
-
 class _EditPageState extends State<EditPage> {
-  // 内存中的组件列表
-  List<CompModel> componentList = [];
-  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
-
-  // 滑动触发侧边栏专用
-  int _slideCount = 0;
-  DateTime? _lastSlideTime; //?表示可以为空
-  bool _isStartFromLeftEdge = false;
-
-  // 导航栏相关状态
-  bool _hasAppBar = false; // 是否显示导航栏
-  Color _appBarColor = Colors.blue; // 导航栏颜色
-
+  late final c = widget.controller ?? AppController();
+  final scaffold = GlobalKey<ScaffoldState>();
+  final slides = GestureSequence();
+  Offset? edgeStart;
+  Duration? edgeTime;
+  int? edgePointer;
   @override
   void initState() {
     super.initState();
-    // 页面初始化：读取本地数据
-    _loadData();
-    _loadAppBarSettings(); // 加载导航栏设置
+    c.addListener(changed);
+    c.confirmDelete = (message) => confirm(context, '删除记录', message);
+    if (c.loading) c.load();
   }
 
-  /// 加载本地所有组件
-  Future<void> _loadData() async {
-    final list = await StorageUtil.getComponentList();
-    setState(() {
-      componentList = list;
-    });
-  }
-
-  /// 新增一个自定义组件
-  Future<void> _addNewComponent() async {
-    // 构建新组件数据
-    final newComp = CompModel(
-      text: "动态组件 ${componentList.length + 1}",
-      height: 90,
-      colorHex: "#FFC0CB", // 浅粉色
-    );
-
-    setState(() {
-      componentList.add(newComp);
-    });
-
-    // 同步保存到本地
-    await StorageUtil.saveComponentList(componentList);
-  }
-
-  /// 删除指定下标组件
-  Future<void> _deleteComponent(int index) async {
-    setState(() {
-      componentList.removeAt(index);
-    });
-    // 删除后同步保存
-    await StorageUtil.saveComponentList(componentList);
-  }
-
-  /// 十六进制颜色字符串 → Flutter Color
-  Color _hexToColor(String hex) {
-    return Color(int.parse(hex.substring(1), radix: 16) + 0xFF000000);
-  }
-
-  /// 加载导航栏设置
-  Future<void> _loadAppBarSettings() async {
-    final prefs = await StorageUtil.getPrefs();
-    setState(() {
-      _hasAppBar = prefs.getBool('hasAppBar') ?? false;
-      final colorHex = prefs.getString('appBarColor') ?? '#FF2196F3';
-      _appBarColor = Color(
-        int.parse(colorHex.substring(1), radix: 16) + 0xFF000000,
-      );
-    });
-  }
-
-  /// 保存导航栏设置
-  Future<void> _saveAppBarSettings() async {
-    final prefs = await StorageUtil.getPrefs();
-    await prefs.setBool('hasAppBar', _hasAppBar);
-    await prefs.setString(
-      'appBarColor',
-      '#${_appBarColor.value.toRadixString(16).substring(2).toUpperCase()}',
-    );
+  void changed() {
+    if (!mounted) return;
+    setState(() {});
+    if (c.notice != null) {
+      final message = c.notice!;
+      c.notice = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(message)));
+        }
+      });
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      // 滑动开始时记录起始位置
-      onHorizontalDragStart: (details) {
-        _isStartFromLeftEdge = details.localPosition.dx < 20;
+  void dispose() {
+    c.confirmDelete = null;
+    c.removeListener(changed);
+    if (widget.controller == null) c.dispose();
+    super.dispose();
+  }
+
+  Future<void> properties(AppNode node) async {
+    final result = await Navigator.push<AppNode>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => NodeEditor(node: node, app: c.app),
+      ),
+    );
+    if (result != null && mounted) c.replaceNode(result);
+  }
+
+  void closeDrawer() {
+    if (scaffold.currentState?.isDrawerOpen ?? false) Navigator.pop(context);
+  }
+
+  Future<void> addComponent() async {
+    closeDrawer();
+    if (c.preview) {
+      final pageId = c.page.id;
+      c.endPreview();
+      c.showPage(pageId);
+    }
+    final type = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(title: Text('添加组件到当前页面或选中容器')),
+            for (final entry in componentTypes.entries)
+              ListTile(
+                title: Text(entry.value),
+                trailing: const Icon(Icons.add),
+                onTap: () => Navigator.pop(context, entry.key),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (type == null || !mounted) return;
+    final selected = c.selected;
+    final node = AppNode(
+      type: type,
+      text: componentTypes[type]!,
+      height: type == 'multiline'
+          ? 220
+          : type == 'list' || type == 'container'
+          ? 320
+          : 64,
+      y: 24 + c.page.nodes.length * 24,
+      props: {
+        'color': type == 'button' ? '#355C49' : '#FFFFFF',
+        'textColor': type == 'button' ? '#FFFFFF' : '#202820',
       },
-      // 滑动结束时判断方向和计数
-      onHorizontalDragEnd: (details) {
-        final velocity = details.primaryVelocity ?? 0;
-        final isRightSlide = velocity > 0;
+    );
+    if (type == 'input' || type == 'multiline') {
+      node.props['field'] = 'field${c.app.allNodes.length + 1}';
+    }
+    if (type == 'container') node.props['layout'] = 'column';
+    if (type == 'list') node.text = '暂无记录';
+    c.change((app) {
+      if (selected?.type == 'container') {
+        app.node(selected!.id)!.children.add(node);
+      } else {
+        c.page.nodes.add(node);
+      }
+    });
+    c.select(node.id);
+  }
 
-        if (_isStartFromLeftEdge && isRightSlide) {
-          final now = DateTime.now();
+  Future<void> openScreen(Widget page) async {
+    closeDrawer();
+    c.endPreview();
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => page),
+    );
+    if (mounted) setState(() {});
+  }
 
-          // BUG 修复：必须先判断是否超时，再决定计数
-          if (_lastSlideTime != null) {
-            // 距离上一次超过 1 秒 → 重置计数
-            if (now.difference(_lastSlideTime!).inMilliseconds > 1000) {
-              _slideCount = 0;
-            }
-          }
+  void preview() {
+    closeDrawer();
+    FocusManager.instance.primaryFocus?.unfocus();
+    c.beginPreview();
+  }
 
-          // 每次有效滑动都 +1
-          _slideCount++;
-          _lastSlideTime = now;
+  Future<void> example() async {
+    closeDrawer();
+    if (!await confirm(
+      context,
+      '加载日记本示例',
+      '这会替换当前页面与集合定义，可撤销。已有记录保留。也可以先到备份页面导出当前应用。',
+    )) {
+      return;
+    }
+    final demo = diaryExample();
+    c.change((app) {
+      app.name = demo.name;
+      app.homePageId = demo.homePageId;
+      app.pages = demo.pages;
+      app.collections = demo.collections;
+    });
+    c.showPage(demo.homePageId);
+    c.finish();
+  }
 
-          // 达到 3 次就打开
-          if (_slideCount >= 3) {
-            _slideCount = 0;
-            _lastSlideTime = null; // 重置
-            _scaffoldKey.currentState?.openDrawer();
-          }
+  Widget drawer() => Drawer(
+    width: 320,
+    child: SafeArea(
+      child: ListView(
+        children: [
+          ListTile(
+            title: Text(
+              c.app.name,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            subtitle: const Text('编辑你的应用'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.edit_outlined),
+            title: const Text('布局编辑'),
+            onTap: () {
+              closeDrawer();
+              c.select(null);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.add_box_outlined),
+            title: const Text('新增组件'),
+            onTap: addComponent,
+          ),
+          ListTile(
+            leading: const Icon(Icons.layers_outlined),
+            title: const Text('组件层级'),
+            onTap: () => openScreen(
+              LayersScreen(controller: c, onProperties: properties),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.article_outlined),
+            title: const Text('页面管理'),
+            onTap: () => openScreen(PagesScreen(controller: c)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.storage_outlined),
+            title: const Text('数据集合'),
+            onTap: () => openScreen(CollectionsScreen(controller: c)),
+          ),
+          const Divider(),
+          for (final page in c.app.pages)
+            ListTile(
+              dense: true,
+              selected: c.route.pageId == page.id,
+              leading: Icon(
+                page.id == c.app.homePageId
+                    ? Icons.home_outlined
+                    : Icons.chevron_right,
+              ),
+              title: Text(page.name),
+              onTap: () {
+                closeDrawer();
+                c.showPage(page.id);
+              },
+            ),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.play_arrow_outlined),
+            title: const Text('从首页预览'),
+            onTap: preview,
+          ),
+          ListTile(
+            leading: const Icon(Icons.undo),
+            title: const Text('撤销设计修改'),
+            enabled: c.canUndo,
+            onTap: c.undo,
+          ),
+          ListTile(
+            leading: const Icon(Icons.redo),
+            title: const Text('重做设计修改'),
+            enabled: c.canRedo,
+            onTap: c.redo,
+          ),
+          ListTile(
+            leading: const Icon(Icons.palette_outlined),
+            title: const Text('应用名称与主题'),
+            onTap: () => openScreen(AppSettingsScreen(controller: c)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.backup_outlined),
+            title: const Text('备份与恢复'),
+            onTap: () => openScreen(BackupScreen(controller: c)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.save_outlined),
+            title: const Text('重新保存'),
+            onTap: () async {
+              try {
+                await c.persist();
+                if (mounted) {
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(const SnackBar(content: Text('已保存')));
+                }
+              } catch (_) {}
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.auto_stories_outlined),
+            title: const Text('加载日记本示例'),
+            onTap: example,
+          ),
+          if (kDebugMode)
+            ListTile(
+              leading: const Icon(Icons.bug_report_outlined),
+              title: const Text('手势诊断（调试版）'),
+              onTap: () => openScreen(GestureDebugScreen(controller: c)),
+            ),
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text(
+              '五次快速右滑打开此面板；五连击组件进入编辑。编辑工具栏中的 ✓ 完成编辑。\n\n自由布局使用组件上方拖动手柄移动、右下角手柄缩放。容器可嵌套，选中容器后添加组件。\n\n运行时业务点击会等待连击结束；预览中保留可见的退出按钮。',
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+  @override
+  Widget build(BuildContext context) {
+    if (c.loading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (c.error != null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('应用数据读取失败')),
+        body: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            children: [
+              Text(c.error!),
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: () => openScreen(BackupScreen(controller: c)),
+                child: const Text('从备份恢复'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final showBar = c.editing || c.preview || c.page.appBar;
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (e) {
+        if (edgePointer != null) {
+          edgePointer = null;
+          edgeStart = null;
+          slides.reset();
+          return;
+        }
+        if (e.localPosition.dx <= 28) {
+          edgePointer = e.pointer;
+          edgeStart = e.localPosition;
+          edgeTime = e.timeStamp;
         }
       },
-      child: Scaffold(
-        key: _scaffoldKey,
-
-        // 根据状态动态渲染导航栏
-        appBar: _hasAppBar
-            ? AppBar(
-                title: const Text("自定义组件编辑器"),
-                backgroundColor: _appBarColor, // 使用自定义颜色
-                automaticallyImplyLeading: false,
-              )
-            : null,
-        body: SizedBox(
-          // 确保手势检测区域覆盖整个屏幕
-          width: double.infinity,
-          height: double.infinity,
-          // 动态渲染组件
-          child: componentList.isEmpty
-              ? Center(
-                  /*child: Text(
-                    "_lastSlideTime: $_lastSlideTime _slideCount: $_slideCount",
-                  ),*/
-                )
-              : Stack(
-                  fit: StackFit.expand,
-                  children: componentList.asMap().entries.map((entry) {
-                    int index = entry.key;
-                    CompModel model = entry.value;
-                    return DraggableResizableWidget(
-                      model: model,
-                      index: index,
-                      //自定义的回调函数，由draggable_resizable_widget.dart中的组件调用
-                      //传入修改后的组件数据newModel和组件下标idx，来更新组件列表和保存到本地
-                      onUpdate: (idx, newModel) async {
-                        setState(() {
-                          componentList[idx] = newModel;
-                        });
-                        await StorageUtil.saveComponentList(componentList);
-                      },
-                      onDelete: (idx) async {
-                        setState(() {
-                          componentList.removeAt(idx);
-                        });
-                        await StorageUtil.saveComponentList(componentList);
-                      },
-                      // 双指缩放：打开组件编辑页面
-                      onOpenEdit: (idx, compModel) {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => ComponentEditPage(
-                              initialText: compModel.text,
-                              initialColor: _hexToColor(compModel.colorHex),
-                              onSave: (newText, newColor) {
-                                final newColorHex =
-                                    '#${newColor.value.toRadixString(16).substring(2).toUpperCase()}';
-                                setState(() {
-                                  componentList[idx] = CompModel(
-                                    text: newText,
-                                    height: compModel.height,
-                                    colorHex: newColorHex,
-                                    left: compModel.left,
-                                    top: compModel.top,
-                                    width: compModel.width,
-                                  );
-                                });
-                                StorageUtil.saveComponentList(componentList);
-                              },
-                              onDelete: () async {
-                                setState(() {
-                                  componentList.removeAt(idx);
-                                });
-                                await StorageUtil.saveComponentList(
-                                  componentList,
-                                );
-                              },
-                            ),
-                          ),
-                        );
-                      },
-                    );
-                  }).toList(),
-                  //转成map再转回list，是为了在map里拿到组件的下标index，来传给组件以便修改和删除时知道修改哪个组件
-                  //entries.map((参数) => 组件).toList()是map的遍历方法，参数是一个键值对，包含了index和组件数据model，通过参数.key和参数.value来访问它们
-                ),
-        ),
-
-        // 左侧导航栏
-        drawer: Drawer(
-          width: 160, // 自定义Drawer宽度（Flutter 3.10+ 支持直接设置宽度）
-          elevation: 0, // 无阴影
-          child: Padding(
-            padding: const EdgeInsets.all(20.0),
-            child: Column(
-              //对齐方式：起始边对齐（左对齐）
-              crossAxisAlignment: CrossAxisAlignment.start,
-
-              children: [
-                const SizedBox(height: 40),
-                GestureDetector(
-                  onDoubleTap: () {
-                    // 双击进入导航栏编辑页面
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => AppBarEditPage(
-                          initialHasAppBar: _hasAppBar,
-                          initialColor: _appBarColor,
-                          onSave: (newHasAppBar, newColor) {
-                            setState(() {
-                              _hasAppBar = newHasAppBar;
-                              _appBarColor = newColor;
-                            });
-                            _saveAppBarSettings();
+      onPointerCancel: (_) {
+        edgePointer = null;
+        edgeStart = null;
+        slides.reset();
+      },
+      onPointerUp: (e) {
+        if (e.pointer != edgePointer || edgeStart == null) return;
+        final delta = e.localPosition - edgeStart!;
+        final elapsed = e.timeStamp - edgeTime!;
+        edgePointer = null;
+        edgeStart = null;
+        if (delta.dx >= 60 &&
+            delta.dx > delta.dy.abs() * 2 &&
+            elapsed <= const Duration(milliseconds: 650)) {
+          final opened = slides.add(e.timeStamp);
+          c.logGesture(
+            '右滑 dx=${delta.dx.round()} dy=${delta.dy.round()} ${elapsed.inMilliseconds}ms；${opened ? '打开面板' : '计数 ${slides.count}'}',
+          );
+          if (opened) {
+            FocusManager.instance.primaryFocus?.unfocus();
+            scaffold.currentState?.openDrawer();
+          }
+        } else {
+          c.logGesture(
+            '右滑无效 dx=${delta.dx.round()} dy=${delta.dy.round()} ${elapsed.inMilliseconds}ms',
+          );
+          slides.reset();
+        }
+      },
+      child: PopScope(
+        canPop: c.routes.length <= 1 && !c.editing && !c.preview,
+        onPopInvokedWithResult: (didPop, result) {
+          if (!didPop) {
+            if (c.editing) {
+              c.finish();
+            } else if (c.preview) {
+              c.endPreview();
+              c.select(null);
+            } else {
+              c.back();
+            }
+          }
+        },
+        child: Scaffold(
+          key: scaffold,
+          drawerEnableOpenDragGesture: false,
+          drawer: drawer(),
+          appBar: showBar
+              ? AppBar(
+                  automaticallyImplyLeading: false,
+                  leading: c.editing
+                      ? IconButton(
+                          tooltip: '编辑面板',
+                          icon: const Icon(Icons.menu),
+                          onPressed: () => scaffold.currentState?.openDrawer(),
+                        )
+                      : c.preview
+                      ? IconButton(
+                          tooltip: '退出预览',
+                          icon: const Icon(Icons.close),
+                          onPressed: () {
+                            c.endPreview();
+                            c.select(null);
                           },
-                        ),
-                      ),
-                    );
-                  },
-                  child: ListTile(
-                    title: _hasAppBar
-                        ? const Text("取消导航栏")
-                        : const Text("开启导航栏"),
-                    onTap: () {
-                      setState(() => _hasAppBar = !_hasAppBar);
-                      _saveAppBarSettings(); // 保存到本地
-                    },
+                        )
+                      : c.routes.length > 1
+                      ? IconButton(
+                          tooltip: '返回',
+                          icon: const Icon(Icons.arrow_back),
+                          onPressed: c.back,
+                        )
+                      : null,
+                  title: Text(
+                    c.editing
+                        ? '编辑 · ${c.page.name}'
+                        : c.preview
+                        ? '预览 · ${c.page.name}'
+                        : c.page.name,
                   ),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero, // 去掉默认内边距
-                  //leading: const Icon(Icons.home),
-                  title: const Text("新增组件"),
-                  onTap: _addNewComponent,
-                ),
-                // 在 edit_page.dart 的 Drawer 中添加
-                ListTile(
-                  title: const Text("颜色设置"),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const ColorSettingsPage(),
-                      ),
-                    );
-                  },
-                ),
-              ],
+                  actions: c.editing
+                      ? [
+                          IconButton(
+                            tooltip: '新增组件',
+                            onPressed: addComponent,
+                            icon: const Icon(Icons.add),
+                          ),
+                          IconButton(
+                            tooltip: '撤销',
+                            onPressed: c.canUndo ? c.undo : null,
+                            icon: const Icon(Icons.undo),
+                          ),
+                          IconButton(
+                            tooltip: '重做',
+                            onPressed: c.canRedo ? c.redo : null,
+                            icon: const Icon(Icons.redo),
+                          ),
+                          IconButton(
+                            tooltip: '完成编辑',
+                            onPressed: c.finish,
+                            icon: const Icon(Icons.check),
+                          ),
+                        ]
+                      : null,
+                )
+              : null,
+          body: SafeArea(
+            child: AppCanvas(
+              key: ValueKey(c.page.id),
+              controller: c,
+              onProperties: properties,
             ),
           ),
         ),
-
-        drawerEnableOpenDragGesture: false, // 禁止边缘滑动打开抽屉，改为自定义的滑动触发方式
       ),
     );
   }

@@ -183,7 +183,7 @@ class AppPage {
     bool? scrollable,
     this.canvasHeight = 900,
     List<AppNode>? nodes,
-  }) : scrollable=scrollable??layout!='free',
+  }) : scrollable = scrollable ?? layout != 'free',
        id = id ?? newId(),
        nodes = nodes ?? [];
   Map<String, dynamic> toJson() => {
@@ -192,7 +192,7 @@ class AppPage {
     'layout': layout,
     'background': background,
     'appBar': appBar,
-    'scrollable':scrollable,
+    'scrollable': scrollable,
     'canvasHeight': canvasHeight,
     'nodes': nodes.map((n) => n.toJson()).toList(),
   };
@@ -208,7 +208,7 @@ class AppPage {
       layout: layout,
       background: j['background'] as String? ?? '#FFFFFF',
       appBar: j['appBar'] as bool? ?? false,
-      scrollable:j['scrollable'] as bool? ?? layout!='free',
+      scrollable: j['scrollable'] as bool? ?? layout != 'free',
       canvasHeight: number(j['canvasHeight'], 900).clamp(100, 10000).toDouble(),
       nodes: (j['nodes'] as List).map(AppNode.fromJson).toList(),
     );

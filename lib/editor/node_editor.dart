@@ -176,6 +176,11 @@ class _NodeEditorState extends State<NodeEditor> {
                     value: n.locked,
                     onChanged: (v) => setState(() => n.locked = v),
                   ),
+                  SwitchListTile(
+                    title: const Text('在纵向排列中铺满宽度'),
+                    value: n.props['stretch'] != false,
+                    onChanged: (v) => setState(() => n.props['stretch'] = v),
+                  ),
                   if (['input', 'multiline'].contains(n.type))
                     prop('field', '输入字段名', fallback: n.id),
                   if (n.type == 'container')

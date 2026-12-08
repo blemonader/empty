@@ -71,10 +71,16 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(c.editing, isTrue);
-    await tester.drag(find.byIcon(Icons.drag_indicator), const Offset(70, 40));
+    await tester.dragFrom(
+      tester.getRect(find.byType(NodeView)).center,
+      const Offset(70, 40),
+    );
     await tester.pumpAndSettle();
     expect(c.app.node(id)!.x, greaterThan(50));
-    await tester.drag(find.byIcon(Icons.open_in_full), const Offset(30, 20));
+    await tester.dragFrom(
+      tester.getRect(find.byType(NodeView)).bottomRight - const Offset(2, 2),
+      const Offset(30, 20),
+    );
     await tester.pumpAndSettle();
     expect(c.app.node(id)!.width, greaterThan(240));
     for (var i = 0; i < 5; i++) {

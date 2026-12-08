@@ -276,7 +276,7 @@ class _EditPageState extends State<EditPage> {
           const Padding(
             padding: EdgeInsets.all(16),
             child: Text(
-              '五次快速右滑打开此面板；五连击组件进入编辑。编辑工具栏中的 ✓ 完成编辑。\n\n自由布局使用组件上方拖动手柄移动、右下角手柄缩放。容器可嵌套，选中容器后添加组件。\n\n运行时业务点击会等待连击结束；预览中保留可见的退出按钮。',
+              '五次快速右滑打开此面板；五连击组件进入编辑。编辑工具栏中的 ✓ 完成编辑。\n\n自由布局拖动组件主体移动，四边和四角均可缩放。排列布局拖动主体调整顺序。编辑时用画布箭头查看超出屏幕的部分。容器可嵌套，选中容器后添加组件。\n\n运行时业务点击会等待连击结束；预览中保留可见的退出按钮。',
             ),
           ),
         ],
@@ -408,15 +408,43 @@ class _EditPageState extends State<EditPage> {
                             onPressed: addComponent,
                             icon: const Icon(Icons.add),
                           ),
-                          IconButton(
-                            tooltip: '撤销',
-                            onPressed: c.canUndo ? c.undo : null,
-                            icon: const Icon(Icons.undo),
-                          ),
-                          IconButton(
-                            tooltip: '重做',
-                            onPressed: c.canRedo ? c.redo : null,
-                            icon: const Icon(Icons.redo),
+                          if (c.selected != null)
+                            IconButton(
+                              tooltip: '组件属性',
+                              onPressed: () => properties(c.selected!),
+                              icon: const Icon(Icons.tune),
+                            ),
+                          PopupMenuButton<String>(
+                            tooltip: '编辑操作',
+                            icon: const Icon(Icons.more_vert),
+                            onSelected: (value) {
+                              if (value == 'undo') c.undo();
+                              if (value == 'redo') c.redo();
+                              if (value == 'layers') {
+                                openScreen(
+                                  LayersScreen(
+                                    controller: c,
+                                    onProperties: properties,
+                                  ),
+                                );
+                              }
+                            },
+                            itemBuilder: (_) => [
+                              PopupMenuItem(
+                                value: 'undo',
+                                enabled: c.canUndo,
+                                child: const Text('撤销'),
+                              ),
+                              PopupMenuItem(
+                                value: 'redo',
+                                enabled: c.canRedo,
+                                child: const Text('重做'),
+                              ),
+                              const PopupMenuItem(
+                                value: 'layers',
+                                child: Text('组件层级'),
+                              ),
+                            ],
                           ),
                           IconButton(
                             tooltip: '完成编辑',

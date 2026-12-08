@@ -33,14 +33,21 @@ class _PagesScreenState extends State<PagesScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     editField('页面名称', page.name, (v) => page.name = v),
-                    choice('布局', page.layout, {
-                      'free': '自由拖拽',
-                      'column': '纵向排列',
-                      'row': '横向排列',
-                    }, (v) => refresh(() { page.layout=v;page.scrollable=v!='free'; })),
-                    SwitchListTile(title:const Text('运行时允许页面滚动'),
-                      subtitle:const Text('编辑时使用画布箭头查看，手指拖动只操作组件'),
-                      value:page.scrollable,onChanged:(v)=>refresh(()=>page.scrollable=v)),
+                    choice(
+                      '布局',
+                      page.layout,
+                      {'free': '自由拖拽', 'column': '纵向排列', 'row': '横向排列'},
+                      (v) => refresh(() {
+                        page.layout = v;
+                        page.scrollable = v != 'free';
+                      }),
+                    ),
+                    SwitchListTile(
+                      title: const Text('运行时允许页面滚动'),
+                      subtitle: const Text('编辑时使用画布箭头查看，手指拖动只操作组件'),
+                      value: page.scrollable,
+                      onChanged: (v) => refresh(() => page.scrollable = v),
+                    ),
                     TextFormField(
                       initialValue: page.background,
                       decoration: const InputDecoration(

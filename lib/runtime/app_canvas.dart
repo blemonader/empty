@@ -142,13 +142,15 @@ class AppCanvas extends StatelessWidget {
     builder: (context, constraints) {
       final page = controller.page;
       controller.viewportWidth = constraints.maxWidth;
-      final height = page.scrollable?math.max(page.canvasHeight, constraints.maxHeight):constraints.maxHeight;
+      final height = page.scrollable
+          ? math.max(page.canvasHeight, constraints.maxHeight)
+          : constraints.maxHeight;
       return ColoredBox(
         color: appColor(page.background),
         child: EditorScrollView(
           key: PageStorageKey('canvas-${page.id}'),
-          editing:controller.editing,
-          runtimeScrollable:page.scrollable,
+          editing: controller.editing,
+          runtimeScrollable: page.scrollable,
           child: SizedBox(
             width: constraints.maxWidth,
             height: page.layout == 'free' ? height : null,
@@ -187,9 +189,14 @@ class NodeLayout extends StatelessWidget {
       node: n,
       controller: controller,
       onProperties: onProperties,
-      available: available,
+      available: Size(
+        layout == 'column'
+            ? math.max(40, available.width - 24)
+            : available.width,
+        available.height,
+      ),
       free: free,
-      flowAxis:layout=='row'?Axis.horizontal:Axis.vertical,
+      flowAxis: layout == 'row' ? Axis.horizontal : Axis.vertical,
       flowWidth: width,
     );
     if (layout == 'free') {
@@ -206,7 +213,7 @@ class NodeLayout extends StatelessWidget {
     }
     if (layout == 'row') {
       return EditorScrollView(
-        editing:controller.editing,
+        editing: controller.editing,
         axis: Axis.horizontal,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -225,7 +232,12 @@ class NodeLayout extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (final n in nodes) ...[
-            node(n, width: n.props['stretch']==false?math.min(n.width,math.max(40,available.width-24)):math.max(40, available.width - 24)),
+            node(
+              n,
+              width: n.props['stretch'] == false
+                  ? math.min(n.width, math.max(40, available.width - 24))
+                  : math.max(40, available.width - 24),
+            ),
             const SizedBox(height: 12),
           ],
         ],
@@ -249,7 +261,7 @@ class NodeView extends StatefulWidget {
     required this.onProperties,
     required this.available,
     this.free = false,
-    this.flowAxis=Axis.vertical,
+    this.flowAxis = Axis.vertical,
     this.flowWidth,
   });
   @override
@@ -323,98 +335,181 @@ class _NodeViewState extends State<NodeView>
   }
 
   Rect? startRect;
-  bool resizeLeft=false,resizeRight=false,resizeTop=false,resizeBottom=false;
-  Offset flowDelta=Offset.zero;
-  double get renderedWidth => (widget.flowWidth??n.width).clamp(40.0,math.max(40.0,widget.available.width)).toDouble();
-  double get renderedHeight => widget.free?n.height.clamp(48.0,math.max(48.0,widget.available.height)).toDouble():n.height;
-  Rect get rect=>Rect.fromLTWH(
-    widget.free?n.x.clamp(0.0,math.max(0.0,widget.available.width-renderedWidth)):0,
-    widget.free?n.y.clamp(0.0,math.max(0.0,widget.available.height-renderedHeight)):0,
-    renderedWidth,renderedHeight);
-  bool get resizing=>resizeLeft||resizeRight||resizeTop||resizeBottom;
+  bool resizeLeft = false,
+      resizeRight = false,
+      resizeTop = false,
+      resizeBottom = false;
+  Offset flowDelta = Offset.zero;
+  double get renderedWidth => (widget.flowWidth ?? n.width)
+      .clamp(40.0, math.max(40.0, widget.available.width))
+      .toDouble();
+  double get renderedHeight => widget.free
+      ? n.height.clamp(48.0, math.max(48.0, widget.available.height)).toDouble()
+      : n.height;
+  Rect get rect => Rect.fromLTWH(
+    widget.free
+        ? n.x.clamp(0.0, math.max(0.0, widget.available.width - renderedWidth))
+        : 0,
+    widget.free
+        ? n.y.clamp(
+            0.0,
+            math.max(0.0, widget.available.height - renderedHeight),
+          )
+        : 0,
+    renderedWidth,
+    renderedHeight,
+  );
+  bool get resizing => resizeLeft || resizeRight || resizeTop || resizeBottom;
 
   void begin(DragStartDetails d) {
-    if(n.locked||!selected)return;
-    editTimer?.cancel();editTaps=0;
-    final r=rect;
-    final horizontalBand=math.min(20.0,r.width/3);
-    final verticalBand=math.min(20.0,r.height/3);
-    resizeLeft=d.localPosition.dx<=horizontalBand;
-    resizeRight=d.localPosition.dx>=r.width-horizontalBand;
-    resizeTop=d.localPosition.dy<=verticalBand;
-    resizeBottom=d.localPosition.dy>=r.height-verticalBand;
-    startRect=r;origin=d.globalPosition;flowDelta=Offset.zero;
-    drag=widget.node.copy();
-    drag!.width=r.width;drag!.height=r.height;
-    if(widget.free) { drag!.x=r.left;drag!.y=r.top; }
+    if (n.locked || !selected) return;
+    editTimer?.cancel();
+    editTaps = 0;
+    final r = rect;
+    final horizontalBand = math.min(20.0, r.width / 3);
+    final verticalBand = math.min(20.0, r.height / 3);
+    resizeLeft = d.localPosition.dx <= horizontalBand;
+    resizeRight = d.localPosition.dx >= r.width - horizontalBand;
+    resizeTop = d.localPosition.dy <= verticalBand;
+    resizeBottom = d.localPosition.dy >= r.height - verticalBand;
+    startRect = r;
+    origin = d.globalPosition;
+    flowDelta = Offset.zero;
+    drag = widget.node.copy();
+    drag!.width = r.width;
+    drag!.height = r.height;
+    if (widget.free) {
+      drag!.x = r.left;
+      drag!.y = r.top;
+    }
   }
 
   void update(DragUpdateDetails d) {
-    if(drag==null||origin==null||startRect==null)return;
-    final delta=d.globalPosition-origin!;
-    final r=startRect!;
-    final maxW=math.max(40.0,widget.available.width);
-    final maxH=math.max(48.0,widget.available.height);
+    if (drag == null || origin == null || startRect == null) return;
+    final delta = d.globalPosition - origin!;
+    final r = startRect!;
+    final maxW = math.max(40.0, widget.available.width);
+    final maxH = math.max(48.0, widget.available.height);
     setState(() {
-      if(resizing) {
-        if(widget.free) {
-          final left=resizeLeft?(r.left+delta.dx).clamp(0.0,r.right-40):r.left;
-          final right=resizeRight?(r.right+delta.dx).clamp(r.left+40,maxW):r.right;
-          final top=resizeTop?(r.top+delta.dy).clamp(0.0,r.bottom-48):r.top;
-          final bottom=resizeBottom?(r.bottom+delta.dy).clamp(r.top+48,maxH):r.bottom;
-          drag!.x=left;drag!.y=top;drag!.width=right-left;drag!.height=bottom-top;
+      if (resizing) {
+        if (widget.free) {
+          final left = resizeLeft
+              ? (r.left + delta.dx).clamp(0.0, r.right - 40)
+              : r.left;
+          final right = resizeRight
+              ? (r.right + delta.dx).clamp(r.left + 40, maxW)
+              : r.right;
+          final top = resizeTop
+              ? (r.top + delta.dy).clamp(0.0, r.bottom - 48)
+              : r.top;
+          final bottom = resizeBottom
+              ? (r.bottom + delta.dy).clamp(r.top + 48, maxH)
+              : r.bottom;
+          drag!.x = left;
+          drag!.y = top;
+          drag!.width = right - left;
+          drag!.height = bottom - top;
         } else {
-          drag!.width=(r.width+(resizeRight?delta.dx:resizeLeft?-delta.dx:0)).clamp(40.0,maxW).toDouble();
-          drag!.height=(r.height+(resizeBottom?delta.dy:resizeTop?-delta.dy:0)).clamp(48.0,10000.0).toDouble();
-          if(resizeLeft||resizeRight)drag!.props['stretch']=false;
+          drag!.width =
+              (r.width +
+                      (resizeRight
+                          ? delta.dx
+                          : resizeLeft
+                          ? -delta.dx
+                          : 0))
+                  .clamp(40.0, maxW)
+                  .toDouble();
+          drag!.height =
+              (r.height +
+                      (resizeBottom
+                          ? delta.dy
+                          : resizeTop
+                          ? -delta.dy
+                          : 0))
+                  .clamp(48.0, 10000.0)
+                  .toDouble();
+          if (resizeLeft || resizeRight) drag!.props['stretch'] = false;
         }
-      } else if(widget.free) {
-        final limitX=math.max(0.0,maxW-r.width),limitY=math.max(0.0,maxH-r.height);
-        var x=(r.left+delta.dx).clamp(0.0,limitX);
-        var y=(r.top+delta.dy).clamp(0.0,limitY);
-        snapX=null;snapY=null;
-        if((x-(x/8).round()*8).abs()<3) { x=((x/8).round()*8.0).clamp(0.0,limitX);snapX=Offset(x,0); }
-        if((y-(y/8).round()*8).abs()<3) { y=((y/8).round()*8.0).clamp(0.0,limitY);snapY=Offset(0,y); }
-        drag!.x=x;drag!.y=y;
+      } else if (widget.free) {
+        final limitX = math.max(0.0, maxW - r.width),
+            limitY = math.max(0.0, maxH - r.height);
+        var x = (r.left + delta.dx).clamp(0.0, limitX);
+        var y = (r.top + delta.dy).clamp(0.0, limitY);
+        snapX = null;
+        snapY = null;
+        if ((x - (x / 8).round() * 8).abs() < 3) {
+          x = ((x / 8).round() * 8.0).clamp(0.0, limitX);
+          snapX = Offset(x, 0);
+        }
+        if ((y - (y / 8).round() * 8).abs() < 3) {
+          y = ((y / 8).round() * 8.0).clamp(0.0, limitY);
+          snapY = Offset(0, y);
+        }
+        drag!.x = x;
+        drag!.y = y;
       } else {
-        flowDelta=widget.flowAxis==Axis.vertical?Offset(0,delta.dy):Offset(delta.dx,0);
+        flowDelta = widget.flowAxis == Axis.vertical
+            ? Offset(0, delta.dy)
+            : Offset(delta.dx, 0);
       }
     });
   }
 
   int flowTarget(Offset delta) {
-    final siblings=c.siblings(n.id);
-    final vertical=widget.flowAxis==Axis.vertical;
-    double cursor=0;
-    final centers=<double>[];
-    for(final sibling in siblings) {
-      final size=vertical?sibling.height:sibling.width.clamp(40.0,math.max(40.0,widget.available.width));
-      centers.add(cursor+size/2);cursor+=size+(vertical?12:16);
+    final siblings = c.siblings(n.id);
+    final vertical = widget.flowAxis == Axis.vertical;
+    double cursor = 0;
+    final centers = <double>[];
+    for (final sibling in siblings) {
+      final size = vertical
+          ? sibling.height
+          : sibling.width.clamp(40.0, math.max(40.0, widget.available.width));
+      centers.add(cursor + size / 2);
+      cursor += size + (vertical ? 12 : 16);
     }
-    final index=siblings.indexWhere((s)=>s.id==n.id);
-    final target=centers[index]+(vertical?delta.dy:delta.dx);
-    var best=index;
-    for(var i=0;i<centers.length;i++) {
-      if((centers[i]-target).abs()<(centers[best]-target).abs())best=i;
+    final index = siblings.indexWhere((s) => s.id == n.id);
+    final target = centers[index] + (vertical ? delta.dy : delta.dx);
+    var best = index;
+    for (var i = 0; i < centers.length; i++) {
+      if ((centers[i] - target).abs() < (centers[best] - target).abs()) {
+        best = i;
+      }
     }
     return best;
   }
 
   void cancelDrag() {
-    setState(() { drag=null;origin=null;startRect=null;flowDelta=Offset.zero;snapX=null;snapY=null; });
+    setState(() {
+      drag = null;
+      origin = null;
+      startRect = null;
+      flowDelta = Offset.zero;
+      snapX = null;
+      snapY = null;
+    });
   }
+
   void commit() {
-    final changed=drag;
-    final reorder=changed!=null&&!widget.free&&!resizing;
-    final target=reorder?flowTarget(flowDelta):0;
-    final index=changed==null?0:c.siblings(changed.id).indexWhere((s)=>s.id==changed.id);
+    final changed = drag;
+    final reorder = changed != null && !widget.free && !resizing;
+    final target = reorder ? flowTarget(flowDelta) : 0;
+    final index = changed == null
+        ? 0
+        : c.siblings(changed.id).indexWhere((s) => s.id == changed.id);
     cancelDrag();
-    if(changed==null)return;
-    if(reorder) {
-      if(target==index)return;
-      c.change((app) { final siblings=c.siblings(changed.id);final original=siblings.removeAt(index);siblings.insert(target,original); });
-    } else { c.replaceNode(changed); }
+    if (changed == null) return;
+    if (reorder) {
+      if (target == index) return;
+      c.change((app) {
+        final siblings = c.siblings(changed.id);
+        final original = siblings.removeAt(index);
+        siblings.insert(target, original);
+      });
+    } else {
+      c.replaceNode(changed);
+    }
   }
+
   @override
   Widget build(BuildContext context) {
     if (wasEditing != c.editing) {
@@ -432,30 +527,83 @@ class _NodeViewState extends State<NodeView>
       }
     }
     if (c.editing && animation.isAnimating) animation.stop();
-    final width=renderedWidth;
-    final height=renderedHeight;
-    Widget content=_content(width);
-    if(c.editing) {
-      content=Stack(fit:StackFit.expand,children:[
-        if(n.type=='container') GestureDetector(behavior:HitTestBehavior.opaque,onTap:editTap,child:content)
-        else IgnorePointer(child:content),
-        if(selected || n.type!='container') Positioned.fill(child:GestureDetector(
-          key:ValueKey('edit-surface-${n.id}'),behavior:HitTestBehavior.opaque,
-          dragStartBehavior:DragStartBehavior.down,onTap:editTap,
-          onPanStart:selected&&!n.locked?begin:null,
-          onPanUpdate:selected&&!n.locked?update:null,
-          onPanEnd:selected&&!n.locked?(_)=>commit():null,
-          onPanCancel:selected&&!n.locked?cancelDrag:null,
-        )),
-        if(selected) Positioned.fill(child:IgnorePointer(child:CustomPaint(painter:SelectionFrame(locked:n.locked)))),
-        if(selected&&!n.locked) ...[
-          const Positioned.fill(child:IgnorePointer(child:Center(child:Icon(Icons.drag_indicator,size:20,color:Colors.blueGrey)))),
-          const Positioned(right:2,bottom:2,width:20,height:20,child:IgnorePointer(child:Icon(Icons.open_in_full,size:16,color:Colors.blue))),
+    final width = renderedWidth;
+    final height = renderedHeight;
+    Widget content = _content(width);
+    if (c.editing) {
+      content = Stack(
+        fit: StackFit.expand,
+        children: [
+          if (n.type == 'container')
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: editTap,
+              child: content,
+            )
+          else
+            IgnorePointer(child: content),
+          if (selected || n.type != 'container')
+            Positioned.fill(
+              child: Listener(
+                onPointerCancel: (_) => cancelDrag(),
+                child: GestureDetector(
+                  key: ValueKey('edit-surface-${n.id}'),
+                  behavior: HitTestBehavior.opaque,
+                  dragStartBehavior: DragStartBehavior.down,
+                  onTap: editTap,
+                  onPanStart: selected && !n.locked ? begin : null,
+                  onPanUpdate: selected && !n.locked ? update : null,
+                  onPanEnd: selected && !n.locked ? (_) => commit() : null,
+                  onPanCancel: selected && !n.locked ? cancelDrag : null,
+                ),
+              ),
+            ),
+          if (selected)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(painter: SelectionFrame(locked: n.locked)),
+              ),
+            ),
+          if (selected && !n.locked) ...[
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: Center(
+                  child: Icon(
+                    Icons.drag_indicator,
+                    size: 20,
+                    color: Colors.blueGrey,
+                  ),
+                ),
+              ),
+            ),
+            const Positioned(
+              right: 2,
+              bottom: 2,
+              width: 20,
+              height: 20,
+              child: IgnorePointer(
+                child: Icon(Icons.open_in_full, size: 16, color: Colors.blue),
+              ),
+            ),
+          ],
+          if (snapX != null || snapY != null)
+            const Positioned(
+              left: 24,
+              bottom: 22,
+              child: IgnorePointer(
+                child: Text(
+                  '对齐网格',
+                  style: TextStyle(color: Colors.blue, fontSize: 10),
+                ),
+              ),
+            ),
         ],
-        if(snapX!=null||snapY!=null) const Positioned(left:24,bottom:22,child:IgnorePointer(child:Text('对齐网格',style:TextStyle(color:Colors.blue,fontSize:10)))),
-      ]);
-      content=SizedBox(width:width,height:height,child:content);
-      if(!widget.free&&flowDelta!=Offset.zero) content=Transform.translate(offset:flowDelta,child:content);    } else {
+      );
+      content = SizedBox(width: width, height: height, child: content);
+      if (!widget.free) {
+        content = Transform.translate(offset: flowDelta, child: content);
+      }
+    } else {
       content = EventSurface(
         reserved: !c.preview,
         onFive: () => c.select(n.id),
@@ -611,7 +759,7 @@ class _NodeViewState extends State<NodeView>
           available: Size(width, n.height),
         );
         if (n.prop('layout', 'column') == 'column') {
-          child = EditorScrollView(editing:c.editing,child:child);
+          child = EditorScrollView(editing: c.editing, child: child);
         }
         break;
       default:
@@ -707,3 +855,36 @@ class LayoutGrid extends CustomPainter {
   bool shouldRepaint(covariant LayoutGrid oldDelegate) => false;
 }
 
+class SelectionFrame extends CustomPainter {
+  final bool locked;
+  const SelectionFrame({required this.locked});
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = locked ? Colors.grey : Colors.blue
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    canvas.drawRect(Offset.zero & size, paint);
+    if (locked) return;
+    paint.style = PaintingStyle.fill;
+    for (final point in [
+      const Offset(4, 4),
+      Offset(size.width / 2, 4),
+      Offset(size.width - 4, 4),
+      Offset(4, size.height / 2),
+      Offset(size.width - 4, size.height / 2),
+      Offset(4, size.height - 4),
+      Offset(size.width / 2, size.height - 4),
+      Offset(size.width - 4, size.height - 4),
+    ]) {
+      canvas.drawRect(
+        Rect.fromCenter(center: point, width: 7, height: 7),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant SelectionFrame oldDelegate) =>
+      locked != oldDelegate.locked;
+}
